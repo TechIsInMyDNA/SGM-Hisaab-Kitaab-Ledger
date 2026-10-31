@@ -2068,7 +2068,8 @@ function submitTransactionEntry() {
   if (!cust) return;
 
   const note = document.getElementById('calcEntryNote').value.trim();
-  
+  const currentActionTime = Date.now();
+
   const rawDate = document.getElementById('calcEntryDate').value;
   let dateObj = new Date();
   if (rawDate) {
@@ -2076,16 +2077,14 @@ function submitTransactionEntry() {
     dateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), new Date().getHours(), new Date().getMinutes(), new Date().getSeconds());
   }
 
-  const dateStr = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const timeStr = dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-  const txTimestamp = dateObj.getTime();
-  const currentActionTime = Date.now();
+  const selectedDateStr = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
   if (editingTxId) {
     const tx = cust.transactions.find(t => t.id === editingTxId);
     if (tx) {
       const oldAmt = parseFloat(tx.amount);
-      const hasChanged = (oldAmt !== amt) || (tx.note !== note) || (tx.type !== currentTxType) || (tx.dateStr !== dateStr);
+      const hasChanged = (oldAmt !== amt) || (tx.note !== note) || (tx.type !== currentTxType) || (tx.dateStr !== selectedDateStr);
+      
       if (hasChanged) {
         tx.isEdited = true;
         tx.editedAtStr = getFormattedDateTime();
@@ -2094,23 +2093,32 @@ function submitTransactionEntry() {
       tx.amount = amt;
       tx.note = note;
       tx.type = currentTxType;
-      tx.dateStr = dateStr;
-      tx.timeStr = timeStr;
-      tx.timestamp = txTimestamp;
+      tx.dateStr = selectedDateStr;
+      
+      // FIX: Original timeStr aur timestamp ko overwrite mat karo!
+      // Card ke header me wahi time dikhega jis waqt entry create hui thi.
+      tx.timeStr = tx.timeStr || dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      tx.timestamp = tx.timestamp || dateObj.getTime();
+      
+      // Internal tracking aur cloud sync ke liye sirf updatedAt change karo
       tx.updatedAt = currentActionTime;
+      
       recordTransactionInVault(Store.activeFirmId, selectedCustomerId, tx, 'ADD_EDIT');
 
-      // Exact sum from transactions array to eliminate floating drift
       cust.balance = getCustomerBalanceFromTxs(cust.transactions);
       cust.updatedAt = currentActionTime;
     }
   } else {
+    // Nayi fresh transaction create karne ka standard logic
+    const timeStr = dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const txTimestamp = dateObj.getTime();
+
     const tx = {
       id: 'tx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
       type: currentTxType,
       amount: amt,
       note: note,
-      dateStr: dateStr,
+      dateStr: selectedDateStr,
       timeStr: timeStr,
       timestamp: txTimestamp,
       updatedAt: currentActionTime
@@ -2120,7 +2128,6 @@ function submitTransactionEntry() {
     cust.transactions.push(tx);
     recordTransactionInVault(Store.activeFirmId, selectedCustomerId, tx, 'ADD_EDIT');
 
-    // Exact sum from transactions array to eliminate floating drift
     cust.balance = getCustomerBalanceFromTxs(cust.transactions);
     cust.updatedAt = currentActionTime;
 
