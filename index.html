@@ -1945,6 +1945,8 @@ function editCustomerTag(tagId) {
 
 function deleteCustomerTag(tagId) {
   if (!selectedCustomerId) return;
+  const pin = prompt("Security PIN Dalein Tag delete karne ke liye:");
+  if (pin !== "1441") return alert("Galat PIN! Tag delete nahi kiya gaya.");
   if (!confirm("Kya aap is tag ko delete karna chahte hain? Transactions safe rahengi, sirf tag hat jayega.")) return;
 
   const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
