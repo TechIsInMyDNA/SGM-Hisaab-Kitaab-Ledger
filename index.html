@@ -125,6 +125,51 @@
   .ledger-pane { flex: 1; display: flex; flex-direction: column; background: #f8fafc; height: 100%; position: relative; }
   .ledger-empty-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94a3b8; gap: 12px; }
   .ledger-top { background: #fff; padding: 12px 18px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; }
+  
+  /* TAG FILTER STRIP IN LEDGER */
+  .ledger-tag-strip {
+    background: #fff;
+    padding: 8px 18px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  .tag-pill {
+    padding: 4px 10px;
+    border-radius: 16px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    border: 1px solid var(--border-color);
+    background: #f8fafc;
+    color: #475569;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: 0.15s;
+  }
+  .tag-pill.active {
+    background: #ede9fe;
+    color: #6d28d9;
+    border-color: #8b5cf6;
+  }
+  .tx-tag-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #f3e8ff;
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+    margin-top: 5px;
+  }
+
   .ledger-timeline-stream { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
   .stream-date-separator { align-self: center; background: #64748b; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 12px; border-radius: 12px; margin: 6px 0; }
   .bubble-wrap { display: flex; flex-direction: column; }
@@ -199,8 +244,7 @@
     #entryCalcModal .calc-keys-grid { gap: 5px; margin-bottom: 6px; }
     #entryCalcModal .ckey { padding: 10px 0; font-size: 17px; }
   }
- /* NAYA FIX: Multi-page dynamic auto-flow for A4, A6, Letter */
- /* FIRST BLANK PAGE COMPLETE KILLER */
+  /* PRINT STYLES */
   @media print {
     @page {
       margin: 8mm 10mm;
@@ -217,7 +261,6 @@
       display: block !important;
     }
 
-    /* Screen ke layout ko print me space lene se roko taaki Page 1 khali na ho */
     .app-layout, #authLockOverlay, .fab-add-cust, .no-print, header, nav {
       display: none !important;
       height: 0 !important;
@@ -231,7 +274,6 @@
       display: none !important;
     }
 
-    /* Print Modal ko absolute top par chipkao taaki Page 1 se hi table shuru ho */
     #printStatementModal {
       display: block !important;
       position: absolute !important;
@@ -280,6 +322,7 @@
   }
 </style>
 </head>
+<body>
 
 <!-- ONE-TIME MASTER LOGIN / LOCK SCREEN -->
 <div id="authLockOverlay">
@@ -337,7 +380,6 @@
         <button class="btn-top" onclick="triggerRestoreJSON()" title="Restore JSON Data">
           <i class="fa-solid fa-upload"></i>
         </button>
-        <!-- TOP NAVBAR LOGOUT / LOCK APP BUTTON -->
         <button class="btn-top btn-logout" onclick="lockAppImmediately()" title="Lock / Logout Hisaab">
           <i class="fa-solid fa-lock"></i> <span class="hide-mobile">Lock</span>
         </button>
@@ -366,7 +408,6 @@
         <div class="fpill" onclick="setCustomerFilter('due', this)">Lena Hai (Due)</div>
         <div class="fpill" onclick="setCustomerFilter('advance', this)">Advance</div>
         <div class="fpill" onclick="setCustomerFilter('zero', this)">Settled (₹0)</div>
-        <!-- DEFAULTER QUICK FILTER PILL -->
         <div class="fpill defaulter-pill" onclick="setCustomerFilter('defaulter', this)"><i class="fa-solid fa-triangle-exclamation"></i> Defaulters (60+ Din)</div>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
@@ -402,7 +443,10 @@
                 <div style="font-size:12px; color:var(--text-muted);" id="ledgerPhone">9876543210</div>
               </div>
             </div>
-            <div style="display:flex; gap:12px; align-items:center;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+              <button class="btn-top" style="padding:5px 9px; font-size:12px; background:#f3e8ff; color:#6d28d9; border-color:#ddd6fe;" onclick="openCustomerTagsModal()" title="Manage Tags for this Customer">
+                <i class="fa-solid fa-tags"></i> <span class="hide-mobile">Tags</span>
+              </button>
               <button class="btn-top" style="padding:5px 9px; font-size:12px; background:#ecfdf5; color:#065f46; border-color:#a7f3d0;" onclick="shareCustomerLedgerWA()" title="Share Ledger Statement on WhatsApp">
                 <i class="fa-brands fa-whatsapp"></i> <span class="hide-mobile">Share</span>
               </button>
@@ -416,6 +460,9 @@
               <i class="fa-solid fa-trash" style="font-size:17px; color:#ef4444; cursor:pointer;" onclick="deleteSelectedCustomer()" title="Delete Customer"></i>
             </div>
           </div>
+
+          <!-- PER-CUSTOMER TAG FILTER & SUMMARY STRIP -->
+          <div class="ledger-tag-strip" id="ledgerTagStrip" style="display:none;"></div>
 
           <div class="ledger-timeline-stream" id="ledgerTimelineStream"></div>
 
@@ -460,7 +507,6 @@
       <i class="fa-solid fa-xmark" style="font-size:20px; cursor:pointer;" onclick="closeCalcModal()"></i>
     </div>
     <div class="modal-body">
-      <!-- Defaulter Warning Banner in Calculator -->
       <div id="calcDefaulterWarning" style="display:none; background:#fef2f2; border:1px solid #fca5a5; color:#b91c1c; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; margin-bottom:10px;">
         <i class="fa-solid fa-triangle-exclamation"></i> <span>Savdhan: Is customer ka 60+ din se koi payment nahi aaya hai!</span>
       </div>
@@ -491,11 +537,17 @@
         <input type="text" class="calc-main-input" id="calcMainDisplay" value="0" readonly>
       </div>
 
-      <!-- Date Selector Strip -->
+      <!-- Date & Tag Selector Strip -->
       <div style="display:flex; gap:8px; margin-bottom:8px;">
         <div style="flex:1; display:flex; align-items:center; background:#f8fafc; border:1px solid var(--border-color); border-radius:10px; padding:6px 12px;">
           <i class="fa-regular fa-calendar-days" style="margin-right:8px; color:var(--primary); font-size:15px;"></i>
           <input type="date" id="calcEntryDate" style="border:none; background:transparent; font-size:13px; font-weight:700; color:#0f172a; outline:none; width:100%; cursor:pointer;">
+        </div>
+        <div style="flex:1; display:flex; align-items:center; background:#f8fafc; border:1px solid var(--border-color); border-radius:10px; padding:6px 10px;">
+          <i class="fa-solid fa-tag" style="margin-right:6px; color:#7c3aed; font-size:13px;"></i>
+          <select id="calcEntryTag" style="border:none; background:transparent; font-size:12px; font-weight:700; color:#0f172a; outline:none; width:100%; cursor:pointer;">
+            <option value="">No Tag</option>
+          </select>
         </div>
       </div>
 
@@ -536,6 +588,24 @@
         <div class="ckey" onclick="pressCalcKey('.')">.</div>
         <div class="ckey save-act" onclick="submitTransactionEntry()">SAVE</div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOMER TAGS MANAGER MODAL -->
+<div class="modal-overlay" id="customerTagsModal">
+  <div class="modal-box" style="max-width:440px;">
+    <div class="modal-head">
+      <h3 style="font-size:16px; font-weight:800;"><i class="fa-solid fa-tags" style="color:#7c3aed;"></i> Manage Customer Tags</h3>
+      <i class="fa-solid fa-xmark" style="font-size:20px; cursor:pointer;" onclick="closeCustomerTagsModal()"></i>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex; gap:8px; margin-bottom:14px;">
+        <input type="text" id="newTagNameInput" class="calc-note-input" style="margin:0; flex:1;" placeholder="New Tag Name (e.g. Monthly Bill, Mummy)">
+        <input type="color" id="newTagColorInput" value="#7c3aed" style="width:42px; height:40px; border:1px solid var(--border-color); border-radius:10px; cursor:pointer; padding:2px; background:#fff;">
+        <button class="btn-top" style="background:#7c3aed; color:#fff; border:none; padding:0 14px; font-weight:800;" onclick="createCustomerTag()">Add</button>
+      </div>
+      <div id="customerTagsList" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
     </div>
   </div>
 </div>
@@ -585,7 +655,7 @@
   </div>
 </div>
 
-<!-- MOBILE FIRM SWITCHER (WITH INSTANT LOCK/LOGOUT BUTTON) -->
+<!-- MOBILE FIRM SWITCHER -->
 <div class="modal-overlay" id="mobileFirmSwitcherModal">
   <div class="modal-box">
     <div class="modal-head">
@@ -598,7 +668,6 @@
         <i class="fa-solid fa-plus"></i> Create New Book / Firm
       </button>
 
-      <!-- Full-Width Mobile Logout Button -->
       <button class="btn-top" style="width:100%; justify-content:center; margin-top:12px; background:#fee2e2; color:#b91c1c; border-color:#fecaca; font-weight:800; padding:12px; border-radius:10px;" onclick="closeMobileFirmSwitcher(); lockAppImmediately();">
         <i class="fa-solid fa-lock"></i> Lock / Logout App
       </button>
@@ -613,17 +682,13 @@
       <h3 style="font-size:16px; font-weight:800;">Customer Statement / Ledger</h3>
       <div style="display:flex; gap:8px;">
         <div style="display:inline-flex; gap:8px;">
-  <!-- Physical Printer ke liye -->
-  <button class="btn-top" style="background:#2563eb; color:#fff;" onclick="window.print()">
-    <i class="fa-solid fa-print"></i> Print
-  </button>
-  
-  <!-- Mobile Save / Share ke liye -->
-  <button class="btn-top" style="background:#059669; color:#fff;" onclick="shareOrDownloadPDF()">
-    <i class="fa-solid fa-file-pdf"></i> Save / Share PDF
-  </button>
-</div>
-
+          <button class="btn-top" style="background:#2563eb; color:#fff;" onclick="window.print()">
+            <i class="fa-solid fa-print"></i> Print
+          </button>
+          <button class="btn-top" style="background:#059669; color:#fff;" onclick="shareOrDownloadPDF()">
+            <i class="fa-solid fa-file-pdf"></i> Save / Share PDF
+          </button>
+        </div>
         <button class="btn-top" onclick="closePrintStatementModal()"><i class="fa-solid fa-xmark"></i></button>
       </div>
     </div>
@@ -792,6 +857,7 @@ let editingTxId = null;
 let editingFirmId = null;
 let fbDatabaseRef = null;
 let isCloudPullCompleted = false;
+let activeTagFilterId = 'all';
 
 const COLORS = ['#ef4444', '#f97316', '#10b981', '#06b6d4', '#6366f1', '#8b5cf6', '#ec4899'];
 
@@ -855,7 +921,6 @@ function verifyDeviceAuth() {
   startAppLifecycle();
 }
 
-// LOGOUT / LOCK APP INSTANTLY
 function lockAppImmediately() {
   if (confirm("Kya aap sach me app ko lock / logout karna chahte hain?")) {
     localStorage.removeItem('SGM_DEVICE_AUTHORIZED');
@@ -880,7 +945,7 @@ function startAppLifecycle() {
   }, 11000);
 }
 
-// WHATSAPP & SMS ALERT TOGGLES (DEFAULT OFF + REMEMBER CHOICE)
+// WHATSAPP & SMS ALERT TOGGLES
 function initAlertTogglesUI() {
   const savedWA = localStorage.getItem('SGM_ALERT_WA_PREF');
   const savedSMS = localStorage.getItem('SGM_ALERT_SMS_PREF');
@@ -896,7 +961,6 @@ function persistAlertToggles() {
   localStorage.setItem('SGM_ALERT_SMS_PREF', smsVal ? 'true' : 'false');
 }
 
-// Auto-Launch Setup
 window.onload = function() {
   checkDeviceAuthorization();
 };
@@ -912,7 +976,7 @@ document.addEventListener('keydown', function(e) {
   const modal = document.getElementById('entryCalcModal');
   if (!modal || modal.style.display !== 'flex') return;
 
-  if (e.target && (e.target.id === 'calcEntryNote' || e.target.id === 'calcEntryDate' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+  if (e.target && (e.target.id === 'calcEntryNote' || e.target.id === 'calcEntryDate' || e.target.id === 'calcEntryTag' || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
     if (e.target.id === 'calcEntryNote' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       submitTransactionEntry();
       e.preventDefault();
@@ -975,7 +1039,6 @@ function loadFromLocalStorage() {
     for (let delFid of Store.deletedFirmIds) delete Store.firms[delFid];
   }
 
-  // Pre-sync all customer balances to kill stale cache
   for (let fid in Store.firms) {
     const custs = Store.firms[fid].customers || {};
     for (let cid in custs) {
@@ -1050,12 +1113,11 @@ function getCustomerBalanceFromTxs(txs) {
     if (t.type === 'GIVEN') balPaise += a;
     else balPaise -= a;
   }
-  // Floating rounding completely integer paise me solve ho gaya
   if (Math.abs(balPaise) < 5) balPaise = 0;
   return (balPaise / 100).toFixed(2);
 }
 
-// CUSTOMER HEALTH & CREDIT SCORE ENGINE (30 - 60 DAYS RULE WITH "VYAVHARIK")
+// CUSTOMER HEALTH & CREDIT SCORE ENGINE
 function getCustomerHealthScore(cust) {
   const bal = parseFloat(cust.balance || 0);
   if (bal <= 0) {
@@ -1221,6 +1283,7 @@ function mergeLedgerFirms(localFirms, remoteFirms, remoteDeletedTxIds = []) {
       if ((rCust.updatedAt || 0) > (lCust.updatedAt || 0)) {
         lCust.name = rCust.name || lCust.name;
         lCust.phone = rCust.phone || lCust.phone;
+        if (Array.isArray(rCust.tags)) lCust.tags = rCust.tags;
         lCust.updatedAt = rCust.updatedAt;
       }
 
@@ -1298,10 +1361,8 @@ function processIncomingCloudData(encrypted) {
           }
         }
 
-        // Vault safety run hone do (taaki offline data safe rahe)
         applyVaultSafetyToStore();
 
-        // MASTER FIX: Vault agar delete kiye huye transaction ko resurrect kare, toh usko pakka prune karo
         if (Store.deletedTxIds && Store.deletedTxIds.length > 0) {
           const finalDelTxSet = new Set(Store.deletedTxIds);
           for (let fid in Store.firms) {
@@ -1534,6 +1595,7 @@ function updateFirmUI() {
 function switchFirm(fid) {
   Store.activeFirmId = fid;
   selectedCustomerId = null;
+  activeTagFilterId = 'all';
   document.getElementById('ledgerActiveArea').style.display = 'none';
   document.getElementById('ledgerEmptyMsg').style.display = 'flex';
   updateFirmUI();
@@ -1676,7 +1738,6 @@ function renderCustomerList() {
     return tMax;
   }
 
-  // Pre-calculate accurate balances before sorting/rendering to kill flicker
   arr.forEach(c => {
     if (c.transactions) {
       c.balance = getCustomerBalanceFromTxs(c.transactions);
@@ -1749,6 +1810,7 @@ function renderCustomerList() {
 
 function selectCustomer(cid) {
   selectedCustomerId = cid;
+  activeTagFilterId = 'all';
   renderCustomerList();
   renderLedgerView(cid);
 
@@ -1770,12 +1832,170 @@ function closeLedgerMobileView() {
   }
 }
 
+// ================= PER-CUSTOMER TAGS MANAGEMENT =================
+function openCustomerTagsModal() {
+  if (!selectedCustomerId) return;
+  document.getElementById('newTagNameInput').value = '';
+  renderCustomerTagsList();
+  document.getElementById('customerTagsModal').style.display = 'flex';
+  pushModalState('customerTagsModal');
+}
+
+function closeCustomerTagsModal() {
+  document.getElementById('customerTagsModal').style.display = 'none';
+}
+
+function renderCustomerTagsList() {
+  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  const cust = firm.customers[selectedCustomerId];
+  const container = document.getElementById('customerTagsList');
+  if (!cust || !container) return;
+
+  const tags = cust.tags || [];
+  if (tags.length === 0) {
+    container.innerHTML = `<div style="text-align:center; padding:20px; color:#94a3b8; font-size:13px;">Koi tag nahi banaya gaya hai. Upar se naya tag add karein.</div>`;
+    return;
+  }
+
+  container.innerHTML = '';
+  tags.forEach(tg => {
+    let givenSum = 0, recSum = 0;
+    (cust.transactions || []).forEach(t => {
+      if (t.tagId === tg.id) {
+        const a = parseFloat(t.amount) || 0;
+        if (t.type === 'GIVEN') givenSum += a;
+        else recSum += a;
+      }
+    });
+    const netTag = givenSum - recSum;
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; padding:10px 12px; background:#f8fafc; border:1px solid var(--border-color); border-radius:10px;';
+    row.innerHTML = `
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:12px; height:12px; border-radius:50%; background:${tg.color || '#7c3aed'}; display:inline-block;"></span>
+        <div>
+          <div style="font-weight:800; font-size:14px; color:#0f172a;">${tg.name}</div>
+          <div style="font-size:11px; color:#64748b;">Given: ₹${givenSum.toFixed(1)} | Rec: ₹${recSum.toFixed(1)} | Net: <strong>₹${Math.abs(netTag).toFixed(1)} ${netTag >= 0 ? 'Dr' : 'Cr'}</strong></div>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn-top" style="padding:4px 8px; font-size:11px;" onclick="editCustomerTag('${tg.id}')"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-top" style="padding:4px 8px; font-size:11px; color:#dc2626; border-color:#fecaca; background:#fef2f2;" onclick="deleteCustomerTag('${tg.id}')"><i class="fa-solid fa-trash"></i></button>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function createCustomerTag() {
+  if (!selectedCustomerId) return;
+  const name = document.getElementById('newTagNameInput').value.trim();
+  const color = document.getElementById('newTagColorInput').value || '#7c3aed';
+  if (!name) {
+    document.getElementById('newTagNameInput').focus();
+    return;
+  }
+
+  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  const cust = firm.customers[selectedCustomerId];
+  if (!cust) return;
+
+  if (!cust.tags) cust.tags = [];
+  cust.tags.push({
+    id: 'tag_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+    name: name,
+    color: color,
+    updatedAt: Date.now()
+  });
+  cust.updatedAt = Date.now();
+
+  document.getElementById('newTagNameInput').value = '';
+  persistStore();
+  renderCustomerTagsList();
+  renderLedgerView(selectedCustomerId);
+}
+
+function editCustomerTag(tagId) {
+  if (!selectedCustomerId) return;
+  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  const cust = firm.customers[selectedCustomerId];
+  if (!cust || !cust.tags) return;
+
+  const tg = cust.tags.find(t => t.id === tagId);
+  if (!tg) return;
+
+  const newName = prompt("Tag ka naya naam dalein:", tg.name);
+  if (!newName || !newName.trim()) return;
+
+  tg.name = newName.trim();
+  tg.updatedAt = Date.now();
+  (cust.transactions || []).forEach(tx => {
+    if (tx.tagId === tagId) {
+      tx.tagName = tg.name;
+      tx.updatedAt = Date.now();
+    }
+  });
+  cust.updatedAt = Date.now();
+
+  persistStore();
+  renderCustomerTagsList();
+  renderLedgerView(selectedCustomerId);
+}
+
+function deleteCustomerTag(tagId) {
+  if (!selectedCustomerId) return;
+  if (!confirm("Kya aap is tag ko delete karna chahte hain? Transactions safe rahengi, sirf tag hat jayega.")) return;
+
+  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  const cust = firm.customers[selectedCustomerId];
+  if (!cust) return;
+
+  cust.tags = (cust.tags || []).filter(t => t.id !== tagId);
+  (cust.transactions || []).forEach(tx => {
+    if (tx.tagId === tagId) {
+      delete tx.tagId;
+      delete tx.tagName;
+      tx.updatedAt = Date.now();
+    }
+  });
+  cust.updatedAt = Date.now();
+  if (activeTagFilterId === tagId) activeTagFilterId = 'all';
+
+  persistStore();
+  renderCustomerTagsList();
+  renderLedgerView(selectedCustomerId);
+}
+
+function setLedgerTagFilter(tagId) {
+  activeTagFilterId = tagId;
+  renderLedgerView(selectedCustomerId);
+}
+
+function populateCalcTagDropdown(selectedTagId = '') {
+  const select = document.getElementById('calcEntryTag');
+  if (!select) return;
+  select.innerHTML = '<option value="">No Tag</option>';
+  if (!selectedCustomerId) return;
+
+  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  const cust = firm.customers[selectedCustomerId];
+  if (!cust || !cust.tags) return;
+
+  cust.tags.forEach(tg => {
+    const opt = document.createElement('option');
+    opt.value = tg.id;
+    opt.textContent = tg.name;
+    if (tg.id === selectedTagId) opt.selected = true;
+    select.appendChild(opt);
+  });
+}
+
 function renderLedgerView(cid) {
   const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
   if (!firm || !firm.customers[cid]) return;
   const cust = firm.customers[cid];
 
-  // Instantly align customer balance from transactions before printing anything (kills flicker)
   cust.balance = getCustomerBalanceFromTxs(cust.transactions);
 
   document.getElementById('ledgerEmptyMsg').style.display = 'none';
@@ -1786,17 +2006,37 @@ function renderLedgerView(cid) {
   document.getElementById('ledgerAvatar').innerText = cust.name.charAt(0).toUpperCase();
   document.getElementById('ledgerAvatar').style.background = getAvatarBg(cust.name);
 
-  // Score Badge in Header
   const score = getCustomerHealthScore(cust);
   const badgeEl = document.getElementById('ledgerScoreBadge');
   badgeEl.className = `score-badge ${score.class}`;
   badgeEl.innerHTML = `<i class="fa-solid ${score.icon}"></i> ${score.label}`;
 
-  // 1. Transactions se fresh balance nikalo aur paise rounding karo
+  // Render Tag Filter Strip
+  const tagStrip = document.getElementById('ledgerTagStrip');
+  const tags = cust.tags || [];
+  if (tags.length > 0) {
+    tagStrip.style.display = 'flex';
+    let pillsHtml = `<div class="tag-pill ${activeTagFilterId === 'all' ? 'active' : ''}" onclick="setLedgerTagFilter('all')">All Entries</div>`;
+    tags.forEach(tg => {
+      let tgGiven = 0, tgRec = 0;
+      (cust.transactions || []).forEach(t => {
+        if (t.tagId === tg.id) {
+          const a = parseFloat(t.amount) || 0;
+          if (t.type === 'GIVEN') tgGiven += a;
+          else tgRec += a;
+        }
+      });
+      const tgNet = tgGiven - tgRec;
+      pillsHtml += `<div class="tag-pill ${activeTagFilterId === tg.id ? 'active' : ''}" onclick="setLedgerTagFilter('${tg.id}')"><span style="width:8px; height:8px; border-radius:50%; background:${tg.color || '#7c3aed'};"></span> ${tg.name} (₹${Math.abs(tgNet).toFixed(0)})</div>`;
+    });
+    tagStrip.innerHTML = pillsHtml;
+  } else {
+    tagStrip.style.display = 'none';
+  }
+
   const rawBal = parseFloat(cust.balance || 0);
   const bal = Math.round(rawBal * 100) / 100;
 
-  // 2. Exact settlement check (Math.abs < 0.05 se zero fix)
   let balLabel = `₹0.0 Settled`;
   let balColor = '#475569';
 
@@ -1824,6 +2064,8 @@ function renderLedgerView(cid) {
     if (Math.abs(runningPaise) < 5) runningPaise = 0;
     const running = runningPaise / 100;
 
+    if (activeTagFilterId !== 'all' && tx.tagId !== activeTagFilterId) return;
+
     if (tx.dateStr !== lastDate) {
       const sep = document.createElement('div');
       sep.className = 'stream-date-separator';
@@ -1836,8 +2078,9 @@ function renderLedgerView(cid) {
     const wrap = document.createElement('div');
     wrap.className = 'bubble-wrap';
     const runText = running === 0 ? `₹0.0 Settled` : (running > 0 ? `₹${running.toFixed(1)} Due` : `₹${Math.abs(running).toFixed(1)} Advance`);
+    const tagObj = tx.tagId ? (cust.tags || []).find(t => t.id === tx.tagId) : null;
+    const tagLabel = tagObj ? tagObj.name : (tx.tagName || '');
     
-    // RESTORED: Edited badge is back inside bubble-header near time exactly as before!
     wrap.innerHTML = `
       <div class="entry-card-bubble ${isGiven ? 'bubble-given':'bubble-received'}">
         <div class="bubble-header">
@@ -1858,6 +2101,7 @@ function renderLedgerView(cid) {
           </div>
         </div>
         ${tx.note ? `<div class="bubble-note">${tx.note}</div>` : ''}
+        ${tagLabel ? `<div class="tx-tag-badge"><i class="fa-solid fa-tag" style="font-size:9px;"></i> ${tagLabel}</div>` : ''}
       </div>
       <div class="entry-running-bal">
         ${runText}${tx.isEdited ? `<span style="color:#d97706; font-size:10px; font-weight:800; background:#fef3c7; padding:1px 6px; border-radius:4px; margin-left:6px; border:1px solid #fde68a; display:inline-flex; align-items:center; gap:3px;"><i class="fa-solid fa-pen" style="font-size:9px;"></i> Edited ${tx.editedAtStr || ''}</span>` : ''}
@@ -1941,6 +2185,7 @@ function openTransactionModal(type) {
   document.getElementById('calcSettingsPanel').style.display = 'none';
   
   initAlertTogglesUI();
+  populateCalcTagDropdown(activeTagFilterId !== 'all' ? activeTagFilterId : '');
 
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -1953,10 +2198,10 @@ function openTransactionModal(type) {
   const score = cust ? getCustomerHealthScore(cust) : { status: 'GOOD' };
   const warnEl = document.getElementById('calcDefaulterWarning');
 
-  const heading = document.getElementById('calcModalHeading');
+  const calcHeading = document.getElementById('calcModalHeading');
   if (type === 'GIVEN') {
-    heading.innerText = '₹ Given Udhaar / Bill Item';
-    heading.style.color = 'var(--danger)';
+    calcHeading.innerText = '₹ Given Udhaar / Bill Item';
+    calcHeading.style.color = 'var(--danger)';
     if (score.status === 'DEFAULTER') {
       warnEl.style.display = 'block';
       warnEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>Savdhan: Is customer ka ${score.days} din se koi payment nahi aaya hai (Defaulter)!</span>`;
@@ -1970,8 +2215,8 @@ function openTransactionModal(type) {
       warnEl.style.display = 'none';
     }
   } else {
-    heading.innerText = '₹ Payment Received';
-    heading.style.color = 'var(--primary)';
+    calcHeading.innerText = '₹ Payment Received';
+    calcHeading.style.color = 'var(--primary)';
     warnEl.style.display = 'none';
   }
   document.getElementById('entryCalcModal').style.display = 'flex';
@@ -1995,6 +2240,7 @@ function editTransaction(txId) {
   document.getElementById('calcDefaulterWarning').style.display = 'none';
   
   initAlertTogglesUI();
+  populateCalcTagDropdown(tx.tagId || '');
 
   if (tx.timestamp) {
     const d = new Date(Number(tx.timestamp));
@@ -2004,13 +2250,13 @@ function editTransaction(txId) {
     document.getElementById('calcEntryDate').value = `${yyyy}-${mm}-${dd}`;
   }
 
-  const heading = document.getElementById('calcModalHeading');
+  const editHeading = document.getElementById('calcModalHeading');
   if (tx.type === 'GIVEN') {
-    heading.innerText = '₹ Edit Given Udhaar / Bill';
-    heading.style.color = 'var(--danger)';
+    editHeading.innerText = '₹ Edit Given Udhaar / Bill';
+    editHeading.style.color = 'var(--danger)';
   } else {
-    heading.innerText = '₹ Edit Payment Received';
-    heading.style.color = 'var(--primary)';
+    editHeading.innerText = '₹ Edit Payment Received';
+    editHeading.style.color = 'var(--primary)';
   }
   document.getElementById('entryCalcModal').style.display = 'flex';
   pushModalState('entryCalcModal');
@@ -2031,29 +2277,18 @@ function deleteTransaction(txId) {
   const tx = cust.transactions[idx];
   const currentActionTime = Date.now();
 
-  // 1. Vault me record karo
   recordTransactionInVault(Store.activeFirmId, selectedCustomerId, tx, 'DELETE');
-
-  // 2. Array se transaction hatao
   cust.transactions.splice(idx, 1);
-
-  // 3. Balance recalculate karo strictly array sum se taaki drift na rahe
   cust.balance = getCustomerBalanceFromTxs(cust.transactions);
-
-  // 4. Timestamps taaza karo
   cust.updatedAt = currentActionTime;
   Store.updatedAt = currentActionTime;
 
-  // 5. Tombstone array me pakka save karo
   Store.deletedTxIds = Store.deletedTxIds || [];
   if (!Store.deletedTxIds.includes(txId)) {
     Store.deletedTxIds.push(txId);
   }
 
-  // 6. Local store save karo aur cloud sync trigger karo
   persistStore();
-
-  // 7. Instant screen update
   renderLedgerView(selectedCustomerId);
   renderCustomerList();
 }
@@ -2068,6 +2303,9 @@ function submitTransactionEntry() {
   if (!cust) return;
 
   const note = document.getElementById('calcEntryNote').value.trim();
+  const tagSelect = document.getElementById('calcEntryTag');
+  const selectedTagId = tagSelect ? tagSelect.value : '';
+  const selectedTagObj = selectedTagId && cust.tags ? cust.tags.find(t => t.id === selectedTagId) : null;
   const currentActionTime = Date.now();
 
   const rawDate = document.getElementById('calcEntryDate').value;
@@ -2083,7 +2321,7 @@ function submitTransactionEntry() {
     const tx = cust.transactions.find(t => t.id === editingTxId);
     if (tx) {
       const oldAmt = parseFloat(tx.amount);
-      const hasChanged = (oldAmt !== amt) || (tx.note !== note) || (tx.type !== currentTxType) || (tx.dateStr !== selectedDateStr);
+      const hasChanged = (oldAmt !== amt) || (tx.note !== note) || (tx.type !== currentTxType) || (tx.dateStr !== selectedDateStr) || ((tx.tagId || '') !== selectedTagId);
       
       if (hasChanged) {
         tx.isEdited = true;
@@ -2094,22 +2332,23 @@ function submitTransactionEntry() {
       tx.note = note;
       tx.type = currentTxType;
       tx.dateStr = selectedDateStr;
+      if (selectedTagId && selectedTagObj) {
+        tx.tagId = selectedTagId;
+        tx.tagName = selectedTagObj.name;
+      } else {
+        delete tx.tagId;
+        delete tx.tagName;
+      }
       
-      // FIX: Original timeStr aur timestamp ko overwrite mat karo!
-      // Card ke header me wahi time dikhega jis waqt entry create hui thi.
       tx.timeStr = tx.timeStr || dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
       tx.timestamp = tx.timestamp || dateObj.getTime();
-      
-      // Internal tracking aur cloud sync ke liye sirf updatedAt change karo
       tx.updatedAt = currentActionTime;
       
       recordTransactionInVault(Store.activeFirmId, selectedCustomerId, tx, 'ADD_EDIT');
-
       cust.balance = getCustomerBalanceFromTxs(cust.transactions);
       cust.updatedAt = currentActionTime;
     }
   } else {
-    // Nayi fresh transaction create karne ka standard logic
     const timeStr = dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
     const txTimestamp = dateObj.getTime();
 
@@ -2123,6 +2362,10 @@ function submitTransactionEntry() {
       timestamp: txTimestamp,
       updatedAt: currentActionTime
     };
+    if (selectedTagId && selectedTagObj) {
+      tx.tagId = selectedTagId;
+      tx.tagName = selectedTagObj.name;
+    }
 
     if (!cust.transactions) cust.transactions = [];
     cust.transactions.push(tx);
@@ -2153,8 +2396,7 @@ function getFormattedDateTime() {
   return `${d}/${m}/${y} ${t}`;
 }
 
-// ================= PROFESSIONAL SOBER WHATSAPP TEMPLATES (IMAGE MATCHED) =================
-
+// ================= PROFESSIONAL SOBER WHATSAPP TEMPLATES =================
 function sendTransactionAlertWA(cust, tx) {
   const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
   const firmName = firm.name || "Agrawal Shubham";
@@ -2233,8 +2475,8 @@ function sendWhatsAppReminder() {
 यदि भुगतान पहले ही हो चुका है, तो कृपया इसे अनदेखा समझें। आपके सहयोग हेतु हम सदैव आभारी रहेंगे।
 
 *भुगतान हेतु UPI विवरण (GPay / PhonePe / Paytm / BHIM):*
-• UPI ID: *${upiId}*
-• बकाया राशि: *₹${bal}*
+- UPI ID: *${upiId}*
+- बकाया राशि: *₹${bal}*
 
 सप्रेम,
 ${firmName} /
@@ -2329,6 +2571,7 @@ function saveCustomerData() {
       phone: phone,
       balance: opening.toFixed(2),
       transactions: txs,
+      tags: [],
       updatedAt: nowTime
     };
     selectCustomer(newId);
@@ -2553,6 +2796,7 @@ function handleRestoreFile(event) {
             phone: phone,
             balance: sgmBal.toFixed(2),
             transactions: txs,
+            tags: [],
             updatedAt: Date.now()
           };
           importedCount++;
@@ -2580,6 +2824,8 @@ function printCustomerLedgerPDF() {
 
   let txRows = '';
   let runningPaise = 0;
+  const tagTotalsMap = {};
+
   (cust.transactions || []).forEach((tx, idx) => {
     const amtPaise = Math.round((parseFloat(tx.amount) || 0) * 100);
     if (tx.type === 'GIVEN') runningPaise += amtPaise;
@@ -2588,11 +2834,22 @@ function printCustomerLedgerPDF() {
     if (Math.abs(runningPaise) < 5) runningPaise = 0;
     const running = runningPaise / 100;
 
+    const tagObj = tx.tagId ? (cust.tags || []).find(t => t.id === tx.tagId) : null;
+    const tagLabel = tagObj ? tagObj.name : (tx.tagName || '');
+    if (tagLabel) {
+      if (!tagTotalsMap[tagLabel]) tagTotalsMap[tagLabel] = { given: 0, rec: 0 };
+      if (tx.type === 'GIVEN') tagTotalsMap[tagLabel].given += parseFloat(tx.amount) || 0;
+      else tagTotalsMap[tagLabel].rec += parseFloat(tx.amount) || 0;
+    }
+
     const isGiven = tx.type === 'GIVEN';
+    const noteText = tx.note || (isGiven ? 'Given Udhaar / Bill' : 'Payment Received');
+    const tagBadgeHtml = tagLabel ? ` <span style="font-size:10px; font-weight:800; color:#6d28d9; background:#f3e8ff; padding:1px 5px; border-radius:4px; border:1px solid #ddd6fe;">[${tagLabel}]</span>` : '';
+
     txRows += `
       <tr style="border-bottom: 1px solid #e2e8f0; font-size:12px;">
         <td style="padding:8px 4px;">${tx.dateStr || ''} <span style="font-size:10px; color:#64748b;">${tx.timeStr || ''}</span></td>
-        <td style="padding:8px 4px;">${tx.note || (isGiven ? 'Given Udhaar / Bill' : 'Payment Received')}</td>
+        <td style="padding:8px 4px;">${noteText}${tagBadgeHtml}</td>
         <td style="padding:8px 4px; text-align:right; font-weight:700; color:#dc2626;">${isGiven ? '₹' + parseFloat(tx.amount).toFixed(1) : '-'}</td>
         <td style="padding:8px 4px; text-align:right; font-weight:700; color:#059669;">${!isGiven ? '₹' + parseFloat(tx.amount).toFixed(1) : '-'}</td>
         <td style="padding:8px 4px; text-align:right; font-weight:800; color:${running > 0.04 ? '#dc2626':(running < -0.04 ? '#059669':'#475569')};">
@@ -2602,7 +2859,22 @@ function printCustomerLedgerPDF() {
     `;
   });
 
-  // NAYA CODE (UPI ID EMBEDDED):
+  // Tag-wise summary strip in PDF
+  let tagSummaryHtml = '';
+  const tagKeys = Object.keys(tagTotalsMap);
+  if (tagKeys.length > 0) {
+    let tagItems = tagKeys.map(k => {
+      const net = tagTotalsMap[k].given - tagTotalsMap[k].rec;
+      return `<span style="display:inline-block; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:4px 8px; margin:2px 4px 2px 0; font-size:11px;"><strong>${k}:</strong> ₹${Math.abs(net).toFixed(1)} ${net >= 0 ? 'Dr' : 'Cr'} <span style="color:#64748b;">(G:₹${tagTotalsMap[k].given.toFixed(0)} / R:₹${tagTotalsMap[k].rec.toFixed(0)})</span></span>`;
+    }).join('');
+    tagSummaryHtml = `
+      <div style="margin-top:14px; padding:10px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+        <div style="font-size:11px; font-weight:800; color:#475569; text-transform:uppercase; margin-bottom:6px;">Tag-Wise Summary:</div>
+        <div>${tagItems}</div>
+      </div>
+    `;
+  }
+
   const statementHtml = `
     <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
       <div style="display:flex; justify-content:space-between; align-items:flex-start;">
@@ -2645,14 +2917,13 @@ function printCustomerLedgerPDF() {
       </tbody>
     </table>
 
+    ${tagSummaryHtml}
+
     <div style="margin-top:24px; text-align:center; font-size:11px; color:#94a3b8; border-top:1px solid #e2e8f0; padding-top:12px;">
       Generated via SGM Hisaab Kitaab Ledger • Gondia
     </div>
   `;
 
-  document.getElementById('printStatementBody').innerHTML = statementHtml;
-  document.getElementById('printStatementModal').style.display = 'flex';
-  // Document title ko Customer Name + Date + Time banayein taaki PDF isi naam se save ho
   const now = new Date();
   const d = String(now.getDate()).padStart(2, '0');
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -2663,7 +2934,6 @@ function printCustomerLedgerPDF() {
   const cleanCustName = cust.name.replace(/[/\\?%*:|"<>]/g, '').trim();
   const pdfFileName = `${cleanCustName}_${d}-${m}-${y}_${hours}-${mins}`;
 
-  // Android WebView aur mobile print spooler ke liye direct DOM title update
   let titleTag = document.querySelector('title');
   if (!titleTag) {
     titleTag = document.createElement('title');
@@ -2675,31 +2945,6 @@ function printCustomerLedgerPDF() {
   document.getElementById('printStatementBody').innerHTML = statementHtml;
   document.getElementById('printStatementModal').style.display = 'flex';
   pushModalState('printStatementModal');
-}
-
-function triggerSafePrint() {
-  const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
-  const cust = selectedCustomerId && firm.customers ? firm.customers[selectedCustomerId] : null;
-  
-  const now = new Date();
-  const d = String(now.getDate()).padStart(2, '0');
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const y = now.getFullYear();
-  const hours = String(now.getHours()).padStart(2, '0');
-  const mins = String(now.getMinutes()).padStart(2, '0');
-  
-  const custName = cust ? cust.name.replace(/[/\\?%*:|"<>]/g, '').trim() : 'Customer';
-  const pdfFileName = `${custName}_${d}-${m}-${y}_${hours}-${mins}`;
-
-  // Title ko direct DOM me lock karo taaki print spooler yahi naam uthaye
-  document.title = pdfFileName;
-  let t = document.getElementsByTagName('title')[0];
-  if (t) t.innerText = pdfFileName;
-
-  // 150ms ka delay dekar native system print kholo
-  setTimeout(() => {
-    window.print();
-  }, 150);
 }
 
 function closePrintStatementModal() {
@@ -2716,7 +2961,8 @@ window.onafterprint = function() {
   const tTag = document.querySelector('title');
   if (tTag) tTag.innerText = defaultTitle;
 };
-  async function shareOrDownloadPDF() {
+
+async function shareOrDownloadPDF() {
   const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
   const cust = selectedCustomerId && firm.customers ? firm.customers[selectedCustomerId] : null;
   
@@ -2733,7 +2979,6 @@ window.onafterprint = function() {
   const originalBody = document.getElementById('printStatementBody');
   if (!originalBody) return;
 
-  // A4 Printable Canvas: Exact 720px width for standard portrait fit
   const printWrapper = document.createElement('div');
   printWrapper.style.width = '720px';
   printWrapper.style.margin = '0 auto';
@@ -2744,24 +2989,21 @@ window.onafterprint = function() {
   printWrapper.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   printWrapper.innerHTML = originalBody.innerHTML;
 
-  // Overflow and constraint reset
   printWrapper.querySelectorAll('*').forEach(el => {
     el.style.maxHeight = 'none';
     el.style.overflow = 'visible';
     el.style.boxSizing = 'border-box';
   });
 
-  // Table structure locking
   const table = printWrapper.querySelector('table');
   if (table) {
     table.style.width = '100%';
-    table.style.tableLayout = 'fixed'; // Fixed layout se koi column page ke bahar nahi bhagega
+    table.style.tableLayout = 'fixed';
     table.style.borderCollapse = 'collapse';
     table.style.marginTop = '15px';
   }
 
-  // Column width ratio distribution (Total 100%)
-  const colWidths = ['22%', '36%', '14%', '14%', '14%']; // Date, Details, Given, Received, Balance
+  const colWidths = ['22%', '36%', '14%', '14%', '14%'];
   printWrapper.querySelectorAll('thead tr').forEach(tr => {
     const ths = tr.querySelectorAll('th');
     ths.forEach((th, idx) => {
@@ -2785,7 +3027,7 @@ window.onafterprint = function() {
   document.body.appendChild(printWrapper);
 
   const opt = {
-    margin:       [8, 6, 8, 6], // Top 8mm, Right 6mm, Bottom 8mm, Left 6mm
+    margin:       [8, 6, 8, 6],
     filename:     pdfFileName,
     image:        { type: 'jpeg', quality: 0.98 },
     html2canvas:  { scale: 2, useCORS: true, scrollY: 0, windowWidth: 720 },
@@ -2985,13 +3227,13 @@ function sendQrWhatsApp() {
   window.open(`https://api.whatsapp.com/send?phone=${ph}&text=${encodeURIComponent(msg)}`, '_blank');
 }
 
-// Desktop Fast Keyboard Shortcuts (with Exact SGM Calculator Modal IDs)
+// Desktop Fast Keyboard Shortcuts
 let selectedCustIndex = -1;
 
 document.addEventListener('keydown', function(e) {
   const activeEl = document.activeElement;
   const isSearchInput = activeEl && activeEl.placeholder && /search|filter|naam|name/i.test(activeEl.placeholder);
-  const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
+  const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
 
   const getCustomerCards = () => {
     return Array.from(document.querySelectorAll('div, li')).filter(el => {
@@ -3001,14 +3243,12 @@ document.addEventListener('keydown', function(e) {
     });
   };
 
-  // 1. Search Box Navigation (Arrow Keys + Enter)
   if (isSearchInput) {
-    // ESC dabane par search input clear ho jaye aur focus bahar aa jaye
     if (e.key === 'Escape') {
       e.preventDefault();
       activeEl.value = '';
       activeEl.dispatchEvent(new Event('input', { bubbles: true }));
-      activeEl.blur(); // focus bahar nikal jayega taaki 'c' dabate hi firm change ho sake
+      activeEl.blur();
       return;
     }
     
@@ -3036,7 +3276,6 @@ document.addEventListener('keydown', function(e) {
     }
   }
 
-  // 2. Calculator Modal: TAB dabane par Seedha Note par focus
   if (e.key === 'Tab' && !e.shiftKey) {
     const modal = document.getElementById('entryCalcModal');
     const isModalOpen = modal && modal.style.display !== 'none';
@@ -3051,7 +3290,6 @@ document.addEventListener('keydown', function(e) {
     }
   }
 
-  // 3. Calculator Modal: ENTER dabane par SAVE button trigger
   if (e.key === 'Enter' && !isSearchInput) {
     const modal = document.getElementById('entryCalcModal');
     const isModalOpen = modal && modal.style.display !== 'none';
@@ -3074,7 +3312,6 @@ document.addEventListener('keydown', function(e) {
 
   const key = e.key.toLowerCase();
 
-  // 'f' se Search Bar focus
   if (key === 'f') {
     const searchInput = document.querySelector('input[type="search"], input[placeholder*="Search" i], input[placeholder*="filter" i], input[placeholder*="naam" i], input[placeholder*="Name" i]');
     if (searchInput) {
@@ -3085,7 +3322,6 @@ document.addEventListener('keydown', function(e) {
     }
   }
 
-  // 'g' se Given Udhaar Modal open
   if (key === 'g') {
     const givenBtn = Array.from(document.querySelectorAll('button')).find(btn => {
       const txt = (btn.innerText || btn.textContent || '').toLowerCase();
@@ -3097,7 +3333,6 @@ document.addEventListener('keydown', function(e) {
     }
   }
 
-  // 'p' se Payment Received Modal open
   if (key === 'p') {
     const paymentBtn = Array.from(document.querySelectorAll('button')).find(btn => {
       const txt = (btn.innerText || btn.textContent || '').toLowerCase();
@@ -3109,13 +3344,11 @@ document.addEventListener('keydown', function(e) {
     }
   }
 
-  // 'c' se Books / Firms rotate/cycle karna (Ek ke baad ek next firm)
   if (key === 'c') {
     e.preventDefault();
     const firmIds = Object.keys(Store.firms || {});
     if (firmIds.length > 1) {
       const currentIndex = firmIds.indexOf(Store.activeFirmId);
-      // Agli firm ka index nikalo, aakhri ke baad wapas pehli (rotate)
       const nextIndex = (currentIndex + 1) % firmIds.length;
       switchFirm(firmIds[nextIndex]);
     }
