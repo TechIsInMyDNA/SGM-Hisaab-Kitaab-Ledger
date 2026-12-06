@@ -170,6 +170,50 @@
     margin-top: 5px;
   }
 
+  /* CUSTOM DATE FILTER STRIP IN LEDGER */
+  .ledger-date-strip {
+    background: #f8fafc;
+    padding: 7px 18px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .ledger-date-input {
+    border: 1px solid var(--border-color);
+    background: #fff;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+    outline: none;
+    cursor: pointer;
+  }
+  .ledger-date-input:focus {
+    border-color: var(--primary);
+  }
+  .ledger-date-clear {
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    display: none;
+  }
+  .ledger-date-summary {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 800;
+    color: #334155;
+    display: none;
+  }
+
   .ledger-timeline-stream { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
   .stream-date-separator { align-self: center; background: #64748b; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 12px; border-radius: 12px; margin: 6px 0; }
   .bubble-wrap { display: flex; flex-direction: column; }
@@ -463,6 +507,16 @@
 
           <!-- PER-CUSTOMER TAG FILTER & SUMMARY STRIP -->
           <div class="ledger-tag-strip" id="ledgerTagStrip" style="display:none;"></div>
+
+          <!-- CUSTOM DATE RANGE FILTER STRIP -->
+          <div class="ledger-date-strip" id="ledgerDateStrip">
+            <span style="font-weight:800; color:#475569;"><i class="fa-regular fa-calendar-days" style="color:var(--primary);"></i> Date:</span>
+            <input type="date" id="ledgerDateFrom" class="ledger-date-input" onchange="applyLedgerDateFilter()" title="From Date">
+            <span style="color:#64748b; font-weight:700;">to</span>
+            <input type="date" id="ledgerDateTo" class="ledger-date-input" onchange="applyLedgerDateFilter()" title="To Date">
+            <button type="button" id="btnClearLedgerDate" class="ledger-date-clear" onclick="clearLedgerDateFilter()">Clear</button>
+            <div id="ledgerDateSummary" class="ledger-date-summary"></div>
+          </div>
 
           <div class="ledger-timeline-stream" id="ledgerTimelineStream"></div>
 
@@ -1596,6 +1650,8 @@ function switchFirm(fid) {
   Store.activeFirmId = fid;
   selectedCustomerId = null;
   activeTagFilterId = 'all';
+  if (document.getElementById('ledgerDateFrom')) document.getElementById('ledgerDateFrom').value = '';
+  if (document.getElementById('ledgerDateTo')) document.getElementById('ledgerDateTo').value = '';
   document.getElementById('ledgerActiveArea').style.display = 'none';
   document.getElementById('ledgerEmptyMsg').style.display = 'flex';
   updateFirmUI();
@@ -1811,6 +1867,8 @@ function renderCustomerList() {
 function selectCustomer(cid) {
   selectedCustomerId = cid;
   activeTagFilterId = 'all';
+  if (document.getElementById('ledgerDateFrom')) document.getElementById('ledgerDateFrom').value = '';
+  if (document.getElementById('ledgerDateTo')) document.getElementById('ledgerDateTo').value = '';
   renderCustomerList();
   renderLedgerView(cid);
 
@@ -1974,6 +2032,35 @@ function setLedgerTagFilter(tagId) {
   renderLedgerView(selectedCustomerId);
 }
 
+function applyLedgerDateFilter() {
+  if (selectedCustomerId) renderLedgerView(selectedCustomerId);
+}
+
+function clearLedgerDateFilter() {
+  const fromEl = document.getElementById('ledgerDateFrom');
+  const toEl = document.getElementById('ledgerDateTo');
+  if (fromEl) fromEl.value = '';
+  if (toEl) toEl.value = '';
+  if (selectedCustomerId) renderLedgerView(selectedCustomerId);
+}
+
+function isTxInDateRange(tx, fromStr, toStr) {
+  if (!fromStr && !toStr) return true;
+  const ts = Number(tx.timestamp) || 0;
+  if (!ts) return true;
+  if (fromStr) {
+    const fp = fromStr.split('-');
+    const fromMs = new Date(Number(fp[0]), Number(fp[1]) - 1, Number(fp[2]), 0, 0, 0, 0).getTime();
+    if (ts < fromMs) return false;
+  }
+  if (toStr) {
+    const tp = toStr.split('-');
+    const toMs = new Date(Number(tp[0]), Number(tp[1]) - 1, Number(tp[2]), 23, 59, 59, 999).getTime();
+    if (ts > toMs) return false;
+  }
+  return true;
+}
+
 function populateCalcTagDropdown(selectedTagId = '') {
   const select = document.getElementById('calcEntryTag');
   if (!select) return;
@@ -2056,8 +2143,18 @@ function renderLedgerView(cid) {
   const stream = document.getElementById('ledgerTimelineStream');
   stream.innerHTML = '';
 
+  const fromDateStr = document.getElementById('ledgerDateFrom') ? document.getElementById('ledgerDateFrom').value : '';
+  const toDateStr = document.getElementById('ledgerDateTo') ? document.getElementById('ledgerDateTo').value : '';
+  const isDateFilterActive = !!(fromDateStr || toDateStr);
+  const clearDateBtn = document.getElementById('btnClearLedgerDate');
+  const dateSummaryEl = document.getElementById('ledgerDateSummary');
+  if (clearDateBtn) clearDateBtn.style.display = isDateFilterActive ? 'inline-block' : 'none';
+
   let runningPaise = 0;
   let lastDate = '';
+  let periodGiven = 0;
+  let periodReceived = 0;
+
   (cust.transactions || []).forEach(tx => {
     const amtPaise = Math.round((parseFloat(tx.amount) || 0) * 100);
     if (tx.type === 'GIVEN') runningPaise += amtPaise;
@@ -2067,6 +2164,10 @@ function renderLedgerView(cid) {
     const running = runningPaise / 100;
 
     if (activeTagFilterId !== 'all' && tx.tagId !== activeTagFilterId) return;
+    if (!isTxInDateRange(tx, fromDateStr, toDateStr)) return;
+
+    if (tx.type === 'GIVEN') periodGiven += parseFloat(tx.amount) || 0;
+    else periodReceived += parseFloat(tx.amount) || 0;
 
     if (tx.dateStr !== lastDate) {
       const sep = document.createElement('div');
@@ -2111,6 +2212,16 @@ function renderLedgerView(cid) {
     `;
     stream.appendChild(wrap);
   });
+
+  if (dateSummaryEl) {
+    if (isDateFilterActive) {
+      dateSummaryEl.style.display = 'block';
+      dateSummaryEl.innerHTML = `<span style="color:var(--danger);">Given: ₹${periodGiven.toFixed(1)}</span> | <span style="color:var(--primary);">Rec: ₹${periodReceived.toFixed(1)}</span>`;
+    } else {
+      dateSummaryEl.style.display = 'none';
+      dateSummaryEl.innerHTML = '';
+    }
+  }
 
   setTimeout(() => {
     stream.scrollTop = stream.scrollHeight;
@@ -2820,6 +2931,19 @@ function printCustomerLedgerPDF() {
   const cust = firm.customers[selectedCustomerId];
   if (!cust) return;
 
+  const fromDateStr = document.getElementById('ledgerDateFrom') ? document.getElementById('ledgerDateFrom').value : '';
+  const toDateStr = document.getElementById('ledgerDateTo') ? document.getElementById('ledgerDateTo').value : '';
+  const isDateFilterActive = !!(fromDateStr || toDateStr);
+
+  const fmtDateLabel = (dStr) => {
+    if (!dStr) return '';
+    const p = dStr.split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  };
+  const periodLabel = isDateFilterActive
+    ? `Period: ${fromDateStr ? fmtDateLabel(fromDateStr) : 'Start'} - ${toDateStr ? fmtDateLabel(toDateStr) : 'Today'}`
+    : new Date().toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric'});
+
   const bal = parseFloat(cust.balance || 0);
   const balLabel = bal > 0.04 ? `₹${bal.toFixed(1)} Lena Hai (Due)` : (bal < -0.04 ? `₹${Math.abs(bal).toFixed(1)} Advance (Dena Hai)` : '₹0.00 Settled');
   const balColor = bal > 0.04 ? '#dc2626' : (bal < -0.04 ? '#059669' : '#475569');
@@ -2835,6 +2959,8 @@ function printCustomerLedgerPDF() {
 
     if (Math.abs(runningPaise) < 5) runningPaise = 0;
     const running = runningPaise / 100;
+
+    if (!isTxInDateRange(tx, fromDateStr, toDateStr)) return;
 
     const tagObj = tx.tagId ? (cust.tags || []).find(t => t.id === tx.tagId) : null;
     const tagLabel = tagObj ? tagObj.name : (tx.tagName || '');
@@ -2886,7 +3012,7 @@ function printCustomerLedgerPDF() {
         </div>
         <div style="text-align:right;">
           <div style="font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase;">CUSTOMER STATEMENT</div>
-          <div style="font-size:12px; font-weight:700; margin-top:2px;">${new Date().toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric'})}</div>
+          <div style="font-size:12px; font-weight:700; margin-top:2px;">${periodLabel}</div>
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; background:#f8fafc; padding:10px 14px; border-radius:10px;">
