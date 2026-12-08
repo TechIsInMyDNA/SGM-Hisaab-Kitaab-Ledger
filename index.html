@@ -993,7 +993,9 @@ function startAppLifecycle() {
   calculateGrandTotals();
   applyCalcPresetsUI();
   initAlertTogglesUI();
-  forceCloudFetch(false);
+  setTimeout(() => {
+    if (!isCloudPullCompleted) forceCloudFetch(false);
+  }, 3000);
   setTimeout(() => {
     triggerDailyAutoBackup();
   }, 11000);
@@ -1120,6 +1122,7 @@ function persistStore() {
 // ================= DELTA / PER-CUSTOMER MILLISECOND SYNC =================
 let deltaDatabaseRef = null;
 let fullSyncDebounceTimer = null;
+let deltaUiDebounceTimer = null;
 
 function persistCustomerDelta(firmId, custId) {
   localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
@@ -1183,11 +1186,14 @@ function processIncomingDeltaCustomer(encrypted) {
     };
     Store.firms = mergeLedgerFirms(Store.firms, tempRemoteFirms, Store.deletedTxIds || []);
     localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
-    renderCustomerList();
-    calculateGrandTotals();
-    if (selectedCustomerId === delta.custId && Store.activeFirmId === delta.firmId) {
-      renderLedgerView(delta.custId);
-    }
+    clearTimeout(deltaUiDebounceTimer);
+    deltaUiDebounceTimer = setTimeout(() => {
+      renderCustomerList();
+      calculateGrandTotals();
+      if (selectedCustomerId === delta.custId && Store.activeFirmId === delta.firmId) {
+        renderLedgerView(delta.custId);
+      }
+    }, 120);
   } catch(e) { console.warn("Delta parse error:", e); }
 }
 
