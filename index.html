@@ -415,6 +415,9 @@
       </div>
 
       <div class="top-btn-group">
+        <button class="btn-top" onclick="exitAppCleanly()" title="Exit App" style="background:#f8fafc; color:#475569;">
+          <i class="fa-solid fa-right-from-bracket"></i> <span class="hide-mobile">Exit</span>
+        </button>
         <button class="btn-top btn-excel" onclick="exportFullExcel()" title="Export Excel Report">
           <i class="fa-solid fa-file-excel"></i> <span class="hide-mobile">Excel Report</span>
         </button>
@@ -981,6 +984,17 @@ function lockAppImmediately() {
     document.getElementById('authPinInput').value = '';
     document.getElementById('authErrorMsg').style.display = 'none';
     document.getElementById('authLockOverlay').style.display = 'flex';
+  }
+}
+
+function exitAppCleanly() {
+  if (confirm("Kya aap app ko band (Exit) karna chahte hain?")) {
+    window.close();
+    setTimeout(() => {
+      if (!window.closed) {
+        alert("Browser ne tab ko auto-close hone se roka hai. Kripya tab ko manually close karein.");
+      }
+    }, 300);
   }
 }
 
