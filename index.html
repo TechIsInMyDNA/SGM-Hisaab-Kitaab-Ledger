@@ -1113,6 +1113,80 @@ function persistStore() {
   setTimeout(() => syncToCloud(false), 50);
 }
 
+// ================= DELTA / PER-CUSTOMER MILLISECOND SYNC =================
+let deltaDatabaseRef = null;
+let fullSyncDebounceTimer = null;
+
+function persistCustomerDelta(firmId, custId) {
+  localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
+  calculateGrandTotals();
+
+  const badge = document.getElementById('liveSyncBadge');
+  if (navigator.onLine && deltaDatabaseRef && Store.firms[firmId]?.customers?.[custId]) {
+    const cust = Store.firms[firmId].customers[custId];
+    const deltaPayload = JSON.stringify({
+      firmId: firmId,
+      custId: custId,
+      customer: cust,
+      updatedAt: Date.now()
+    });
+    const cipher = encryptPayload(deltaPayload, FIXED_SECRET_KEY);
+    if (badge) {
+      badge.className = 'live-badge online';
+      badge.innerHTML = '<i class="fa-solid fa-bolt" style="font-size:9px;"></i> <span class="hide-mobile">Fast Sync</span>';
+    }
+    deltaDatabaseRef.child(`${firmId}___${custId}`).set(cipher).then(() => {
+      if (badge) {
+        badge.className = 'live-badge online';
+        badge.innerHTML = '<i class="fa-solid fa-circle" style="font-size:8px;"></i> <span class="hide-mobile">Live Sync</span>';
+      }
+    }).catch(() => {});
+  }
+
+  // Background debounced full-store snapshot so new devices stay in sync
+  clearTimeout(fullSyncDebounceTimer);
+  fullSyncDebounceTimer = setTimeout(() => {
+    syncToCloud(false);
+  }, 8000);
+}
+
+function processIncomingDeltaCustomer(encrypted) {
+  if (!encrypted) return;
+  const result = decryptPayloadUniversal(encrypted);
+  if (!result || !result.text) return;
+  try {
+    const delta = JSON.parse(result.text);
+    if (!delta || !delta.firmId || !delta.custId || !delta.customer) return;
+    if ((Store.deletedFirmIds || []).includes(delta.firmId)) return;
+    if ((Store.deletedCustomerIds || []).includes(delta.custId)) return;
+
+    if (!Store.firms[delta.firmId]) return;
+    if (!Store.firms[delta.firmId].customers) Store.firms[delta.firmId].customers = {};
+
+    const localCust = Store.firms[delta.firmId].customers[delta.custId];
+    const remoteCust = delta.customer;
+    const localTime = localCust ? (Number(localCust.updatedAt) || 0) : 0;
+    const remoteTime = Number(remoteCust.updatedAt) || Number(delta.updatedAt) || 0;
+
+    if (localCust && remoteTime <= localTime) return;
+
+    const tempRemoteFirms = {
+      [delta.firmId]: {
+        id: delta.firmId,
+        name: Store.firms[delta.firmId].name,
+        customers: { [delta.custId]: remoteCust }
+      }
+    };
+    Store.firms = mergeLedgerFirms(Store.firms, tempRemoteFirms, Store.deletedTxIds || []);
+    localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
+    renderCustomerList();
+    calculateGrandTotals();
+    if (selectedCustomerId === delta.custId && Store.activeFirmId === delta.firmId) {
+      renderLedgerView(delta.custId);
+    }
+  } catch(e) { console.warn("Delta parse error:", e); }
+}
+
 function encryptPayload(rawText, key) {
   try { return CryptoJS.AES.encrypt(rawText, key).toString(); } catch(e) { return rawText; }
 }
@@ -1137,6 +1211,16 @@ function initCloudSync() {
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     fbDatabaseRef = firebase.database().ref('sgm_multi_firm_store');
+    deltaDatabaseRef = firebase.database().ref('sgm_delta_customers');
+
+    deltaDatabaseRef.on('child_added', (snap) => {
+      const val = snap.val();
+      if (val) processIncomingDeltaCustomer(val);
+    });
+    deltaDatabaseRef.on('child_changed', (snap) => {
+      const val = snap.val();
+      if (val) processIncomingDeltaCustomer(val);
+    });
 
     fbDatabaseRef.on('value', (snap) => {
       const encrypted = snap.val();
@@ -1991,7 +2075,7 @@ function createCustomerTag() {
   cust.updatedAt = Date.now();
 
   document.getElementById('newTagNameInput').value = '';
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, selectedCustomerId);
   renderCustomerTagsList();
   renderLedgerView(selectedCustomerId);
 }
@@ -2018,7 +2102,7 @@ function editCustomerTag(tagId) {
   });
   cust.updatedAt = Date.now();
 
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, selectedCustomerId);
   renderCustomerTagsList();
   renderLedgerView(selectedCustomerId);
 }
@@ -2044,7 +2128,7 @@ function deleteCustomerTag(tagId) {
   cust.updatedAt = Date.now();
   if (activeTagFilterId === tagId) activeTagFilterId = 'all';
 
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, selectedCustomerId);
   renderCustomerTagsList();
   renderLedgerView(selectedCustomerId);
 }
@@ -2423,7 +2507,7 @@ function deleteTransaction(txId) {
     Store.deletedTxIds.push(txId);
   }
 
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, selectedCustomerId);
   renderLedgerView(selectedCustomerId);
   renderCustomerList();
 }
@@ -2516,7 +2600,7 @@ function submitTransactionEntry() {
     else if (sendSMS && cust.phone) sendTransactionAlertSMS(cust, tx);
   }
 
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, selectedCustomerId);
   closeCalcModal();
   renderLedgerView(selectedCustomerId);
   renderCustomerList();
@@ -2677,6 +2761,7 @@ function saveCustomerData() {
   if (!name) return alert("Customer name zaroori hai!");
 
   const firm = Store.firms[Store.activeFirmId] || Store.firms['firm_default'];
+  let targetCustId = editingCustomerId;
   if (editingCustomerId) {
     firm.customers[editingCustomerId].name = name;
     firm.customers[editingCustomerId].phone = phone;
@@ -2685,6 +2770,7 @@ function saveCustomerData() {
   } else {
     const opening = parseFloat(document.getElementById('custInpOpening').value || 0);
     const newId = 'cust_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+    targetCustId = newId;
     const txs = [];
     const nowTime = Date.now();
     if (opening !== 0) {
@@ -2711,7 +2797,7 @@ function saveCustomerData() {
     };
     selectCustomer(newId);
   }
-  persistStore();
+  persistCustomerDelta(Store.activeFirmId, targetCustId);
   closeCustomerModal();
   renderCustomerList();
 }
