@@ -1105,6 +1105,10 @@ function loadFromLocalStorage() {
   if (!Store.firms[Store.activeFirmId]) {
     Store.activeFirmId = Object.keys(Store.firms)[0] || 'firm_default';
   }
+  const savedActiveFirm = localStorage.getItem('SGM_ACTIVE_FIRM_ID');
+  if (savedActiveFirm && Store.firms[savedActiveFirm]) {
+    Store.activeFirmId = savedActiveFirm;
+  }
 }
 
 function persistStore() {
@@ -1760,10 +1764,10 @@ function switchFirm(fid) {
   if (document.getElementById('ledgerDateTo')) document.getElementById('ledgerDateTo').value = '';
   document.getElementById('ledgerActiveArea').style.display = 'none';
   document.getElementById('ledgerEmptyMsg').style.display = 'flex';
+  localStorage.setItem('SGM_ACTIVE_FIRM_ID', fid);
   updateFirmUI();
   renderCustomerList();
   calculateGrandTotals();
-  localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
 }
 
 function openAddFirmModal() {
@@ -1921,6 +1925,7 @@ function renderCustomerList() {
   }
 
   let rendered = 0;
+  const frag = document.createDocumentFragment();
   arr.forEach(c => {
     const bal = parseFloat(c.balance || 0);
     const score = getCustomerHealthScore(c);
@@ -1962,11 +1967,13 @@ function renderCustomerList() {
         <div class="cust-bal-tag" style="color:${balColor}">${tag}</div>
       </div>
     `;
-    cont.appendChild(card);
+    frag.appendChild(card);
   });
 
   if (rendered === 0) {
     cont.innerHTML = `<div style="text-align:center; padding:40px 10px; color:#94a3b8; font-size:14px;">No customer found in this filter.</div>`;
+  } else {
+    cont.appendChild(frag);
   }
 }
 
