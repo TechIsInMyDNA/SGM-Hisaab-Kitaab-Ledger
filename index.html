@@ -1218,6 +1218,13 @@ function decryptPayloadUniversal(cipherText) {
 function initCloudSync() {
   const badge = document.getElementById('liveSyncBadge');
   const txt = document.getElementById('cloudStatusTxt');
+  if (navigator.onLine) {
+    if (badge) {
+      badge.className = 'live-badge online';
+      badge.innerHTML = '<i class="fa-solid fa-rotate fa-spin" style="font-size:8px;"></i> <span class="hide-mobile">Syncing...</span>';
+    }
+    if (txt) txt.innerText = "Syncing...";
+  }
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     fbDatabaseRef = firebase.database().ref('sgm_multi_firm_store');
