@@ -1857,8 +1857,8 @@ function openFirmSwitcherModal() {
     btn.innerHTML = `<div style="flex:1;">${firm.name}</div><i class="fa-solid fa-pen" onclick="openEditFirmModal('${fid}')"></i>`;
     btn.onclick = (e) => {
       if (e.target.tagName !== 'I') {
-        switchFirm(fid);
         closeMobileFirmSwitcher();
+        switchFirm(fid);
       }
     };
     list.appendChild(btn);
@@ -2002,59 +2002,6 @@ function renderCustomerList() {
   }
 
   renderNextChunk();
-}
-
-  const frag = document.createDocumentFragment();
-  let rendered = 0;
-  arr.forEach(c => {
-    const bal = parseFloat(c.balance || 0);
-    const score = getCustomerHealthScore(c);
-
-    if (currentFilter === 'due' && bal <= 0) return;
-    if (currentFilter === 'advance' && bal >= 0) return;
-    if (currentFilter === 'zero' && bal !== 0) return;
-    if (currentFilter === 'defaulter' && score.status !== 'DEFAULTER') return;
-    if (query && !c.name.toLowerCase().includes(query) && !(c.phone || '').includes(query)) return;
-
-    rendered++;
-    const isDue = bal > 0.04;
-    const isAdv = bal < -0.04;
-    const balColor = isDue ? 'var(--danger)' : (isAdv ? 'var(--primary)' : '#64748b');
-    const tag = isDue ? 'Lena Hai' : (isAdv ? 'Advance' : 'Settled');
-
-    let subMsg = 'No transactions';
-    if (c.transactions && c.transactions.length > 0) {
-      const last = c.transactions[c.transactions.length - 1];
-      subMsg = `✓ ₹${last.amount} ${last.type === 'GIVEN' ? 'Udhaar Added':'Payment Received'} (${last.dateStr})`;
-    }
-
-    const card = document.createElement('div');
-    card.className = `customer-card-item ${selectedCustomerId === c.id ? 'selected':''}`;
-    card.onclick = () => selectCustomer(c.id);
-    card.innerHTML = `
-      <div class="cust-left">
-        <div class="cust-avatar-circle" style="background:${getAvatarBg(c.name)}">${c.name.charAt(0).toUpperCase()}</div>
-        <div class="cust-details">
-          <div class="c-name-row">
-            <span class="c-name">${c.name}</span>
-            <span class="score-badge ${score.class}"><i class="fa-solid ${score.icon}"></i> ${score.label}</span>
-          </div>
-          <div class="c-sub">${subMsg}</div>
-        </div>
-      </div>
-      <div class="cust-right">
-        <div class="cust-bal-val" style="color:${balColor}">₹${Math.abs(bal).toFixed(1)}</div>
-        <div class="cust-bal-tag" style="color:${balColor}">${tag}</div>
-      </div>
-    `;
-    frag.appendChild(card);
-  });
-
-  if (rendered === 0) {
-    cont.innerHTML = `<div style="text-align:center; padding:40px 10px; color:#94a3b8; font-size:14px;">No customer found in this filter.</div>`;
-  } else {
-    cont.appendChild(frag);
-  }
 }
 
 function selectCustomer(cid) {
