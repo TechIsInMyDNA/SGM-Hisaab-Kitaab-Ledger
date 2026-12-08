@@ -1110,7 +1110,7 @@ function loadFromLocalStorage() {
 function persistStore() {
   localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
   calculateGrandTotals();
-  syncToCloud(false);
+  setTimeout(() => syncToCloud(false), 50);
 }
 
 function encryptPayload(rawText, key) {
@@ -1417,46 +1417,46 @@ function processIncomingCloudData(encrypted) {
 
         applyVaultSafetyToStore();
 
-        if (Store.deletedTxIds && Store.deletedTxIds.length > 0) {
-          const finalDelTxSet = new Set(Store.deletedTxIds);
-          for (let fid in Store.firms) {
-            const custs = Store.firms[fid].customers || {};
-            for (let cid in custs) {
-              if (custs[cid].transactions) {
-                custs[cid].transactions = custs[cid].transactions.filter(t => !finalDelTxSet.has(t.id));
-                custs[cid].balance = getCustomerBalanceFromTxs(custs[cid].transactions);
-              }
-            }
-          }
-        }
-
-        if (!Store.firms[Store.activeFirmId]) {
-          Store.activeFirmId = Object.keys(Store.firms)[0] || 'firm_default';
-        }
-
-        localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
-        updateFirmUI();
-        renderCustomerList();
-        calculateGrandTotals();
-        
-        if (selectedCustomerId && Store.firms[Store.activeFirmId]?.customers[selectedCustomerId]) {
-          renderLedgerView(selectedCustomerId);
-        } else if (selectedCustomerId && !Store.firms[Store.activeFirmId]?.customers[selectedCustomerId]) {
-          selectedCustomerId = null;
-          document.getElementById('ledgerActiveArea').style.display = 'none';
-          document.getElementById('ledgerEmptyMsg').style.display = 'flex';
-          closeLedgerMobileView();
-        }
-        isCloudPullCompleted = true;
-      }
-    } catch(e) { console.error("Parse incoming error:", e); }
-  }
-}
-
-async function forceCloudFetch(isManual = false) {
-  const restUrl = `${FIXED_REALTIME_DB_URL.replace(/\/$/, '')}/sgm_multi_firm_store.json`;
+// BULLETPROOF BIDIRECTIONAL SYNC (FAST WEBSOCKET + REST FALLBACK)
+async function syncToCloud(isManual = false) {
   const badge = document.getElementById('liveSyncBadge');
-  if (badge) badge.innerHTML = '<i class="fa-solid fa-rotate fa-spin" style="font-size:8px;"></i> <span class="hide-mobile">Syncing...</span>';
+  if (!navigator.onLine) {
+    if (badge) {
+      badge.className = 'live-badge offline';
+      badge.innerHTML = '<i class="fa-solid fa-circle" style="font-size:8px;"></i> <span class="hide-mobile">Offline</span>';
+    }
+    if (isManual) alert("Internet band hai! Data phone me surakshit hai.");
+    return;
+  }
+
+  if (badge) {
+    badge.className = 'live-badge online';
+    badge.innerHTML = '<i class="fa-solid fa-rotate fa-spin" style="font-size:8px;"></i> <span class="hide-mobile">Syncing...</span>';
+  }
+
+  const restUrl = `${FIXED_REALTIME_DB_URL.replace(/\/$/, '')}/sgm_multi_firm_store.json`;
+
+  // Fast Path: Use open Firebase WebSocket directly for instant millisecond sync
+  if (!isManual && fbDatabaseRef && isCloudPullCompleted) {
+    const fastPayload = JSON.stringify({
+      firms: Store.firms,
+      deletedCustomerIds: Store.deletedCustomerIds || [],
+      deletedFirmIds: Store.deletedFirmIds || [],
+      deletedTxIds: Store.deletedTxIds || [],
+      updatedAt: Date.now()
+    });
+    const fastCipher = encryptPayload(fastPayload, FIXED_SECRET_KEY);
+    fbDatabaseRef.set(fastCipher).then(() => {
+      if (badge) {
+        badge.className = 'live-badge online';
+        badge.innerHTML = '<i class="fa-solid fa-circle" style="font-size:8px;"></i> <span class="hide-mobile">Live Sync</span>';
+      }
+    }).catch(err => {
+      console.warn("Fast WebSocket sync fallback:", err);
+      syncToCloud(true);
+    });
+    return;
+  }
 
   try {
     const res = await fetch(restUrl);
