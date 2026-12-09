@@ -1188,8 +1188,11 @@ function processIncomingDeltaCustomer(encrypted) {
     const remoteCust = delta.customer;
     const localTime = localCust ? (Number(localCust.updatedAt) || 0) : 0;
     const remoteTime = Number(remoteCust.updatedAt) || Number(delta.updatedAt) || 0;
+    const localTxCount = localCust && localCust.transactions ? localCust.transactions.length : 0;
+    const remoteTxCount = remoteCust.transactions ? remoteCust.transactions.length : 0;
 
-    if (localCust && remoteTime <= localTime) return;
+    // Clock-difference safe: skip only if both timestamp AND transaction count match
+    if (localCust && remoteTime === localTime && remoteTxCount === localTxCount) return;
 
     const tempRemoteFirms = {
       [delta.firmId]: {
@@ -1730,6 +1733,23 @@ window.addEventListener('online', () => {
   syncToCloud(false);
   forceCloudFetch(false);
 });
+
+let lastWakeupSync = 0;
+function handleAppWakeupSync() {
+  const now = Date.now();
+  if (navigator.onLine && (now - lastWakeupSync > 5000)) {
+    lastWakeupSync = now;
+    forceCloudFetch(false);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    handleAppWakeupSync();
+  }
+});
+
+window.addEventListener('focus', handleAppWakeupSync);
 
 window.addEventListener('offline', () => {
   const badge = document.getElementById('liveSyncBadge');
