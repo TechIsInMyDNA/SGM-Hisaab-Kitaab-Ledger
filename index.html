@@ -1810,10 +1810,10 @@ function switchFirm(fid) {
   document.getElementById('ledgerEmptyMsg').style.display = 'flex';
   localStorage.setItem('SGM_ACTIVE_FIRM_ID', fid);
   updateFirmUI();
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     renderCustomerList();
     calculateGrandTotals();
-  });
+  }, 0);
 }
 
 function openAddFirmModal() {
