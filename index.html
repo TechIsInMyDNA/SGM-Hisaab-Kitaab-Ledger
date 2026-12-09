@@ -1268,9 +1268,16 @@ function processIncomingDeltaCustomer(encrypted) {
     const localTxCount = localCust && localCust.transactions ? localCust.transactions.length : 0;
     const remoteTxCount = remoteCust.transactions ? remoteCust.transactions.length : 0;
 
-    // Clock-difference safe: skip only if both timestamp AND transaction count match
-    if (localCust && remoteTime === localTime && remoteTxCount === localTxCount) return;
+    // Skip if local is already up-to-date or newer (prevents OOM on startup child_added burst)
+    if (localCust && remoteTime <= localTime && remoteTxCount <= localTxCount) return;
 
+    const singleLocalFirm = {
+      [delta.firmId]: {
+        id: delta.firmId,
+        name: Store.firms[delta.firmId].name,
+        customers: localCust ? { [delta.custId]: localCust } : {}
+      }
+    };
     const tempRemoteFirms = {
       [delta.firmId]: {
         id: delta.firmId,
@@ -1278,16 +1285,21 @@ function processIncomingDeltaCustomer(encrypted) {
         customers: { [delta.custId]: remoteCust }
       }
     };
-    Store.firms = mergeLedgerFirms(Store.firms, tempRemoteFirms, Store.deletedTxIds || []);
-    localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
+    const mergedSingle = mergeLedgerFirms(singleLocalFirm, tempRemoteFirms, Store.deletedTxIds || []);
+    if (mergedSingle[delta.firmId]?.customers?.[delta.custId]) {
+      Store.firms[delta.firmId].customers[delta.custId] = mergedSingle[delta.firmId].customers[delta.custId];
+    }
+
     clearTimeout(deltaUiDebounceTimer);
     deltaUiDebounceTimer = setTimeout(() => {
+      try { localStorage.setItem('SGM_HISAAB_STORE_V2', JSON.stringify(Store)); } catch(e) {}
+      saveToIDB('SGM_HISAAB_STORE_V2', JSON.stringify(Store));
       renderCustomerList();
       calculateGrandTotals();
       if (selectedCustomerId === delta.custId && Store.activeFirmId === delta.firmId) {
         renderLedgerView(delta.custId);
       }
-    }, 120);
+    }, 250);
   } catch(e) { console.warn("Delta parse error:", e); }
 }
 
@@ -1562,8 +1574,6 @@ function mergeLedgerFirms(localFirms, remoteFirms, remoteDeletedTxIds = []) {
       lCust.transactions = mergedTxs;
       lCust.balance = getCustomerBalanceFromTxs(mergedTxs);
       lCust.updatedAt = Math.max(lCust.updatedAt || 0, rCust.updatedAt || 0);
-
-      mergedTxs.forEach(t => recordTransactionInVault(fid, cid, t, 'ADD_EDIT'));
     }
   }
   return merged;
