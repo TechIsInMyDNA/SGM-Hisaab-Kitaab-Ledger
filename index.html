@@ -1245,7 +1245,7 @@ function persistCustomerDelta(firmId, custId) {
   clearTimeout(fullSyncDebounceTimer);
   fullSyncDebounceTimer = setTimeout(() => {
     syncToCloud(false);
-  }, 8000);
+  }, 2500);
 }
 
 function processIncomingDeltaCustomer(encrypted) {
@@ -1313,7 +1313,7 @@ function decryptPayloadUniversal(cipherText) {
     try {
       const bytes = CryptoJS.AES.decrypt(cipherText, k);
       const originalText = bytes.toString(CryptoJS.enc.Utf8);
-      if (originalText && originalText.includes("firms")) {
+      if (originalText && (originalText.includes("firms") || originalText.includes("firmId"))) {
         return { text: originalText, matchedKey: k };
       }
     } catch(e) {}
