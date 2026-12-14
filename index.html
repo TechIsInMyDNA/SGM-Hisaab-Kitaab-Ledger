@@ -2912,6 +2912,8 @@ function sendTransactionAlertWA(cust, tx) {
   const netDue = parseFloat(cust.balance);
   const balStatus = netDue >= 0 ? `कुल बकाया राशि (Due): ₹${netDue.toFixed(1)}` : `अग्रिम राशि (Advance): ₹${Math.abs(netDue).toFixed(1)}`;
   const dtStr = getFormattedDateTime();
+  const tagObj = tx.tagId && cust.tags ? cust.tags.find(t => t.id === tx.tagId) : null;
+  const tagLabel = tagObj ? tagObj.name : (tx.tagName || '');
 
   let msg = "";
   if (tx.type === 'GIVEN') {
@@ -2921,6 +2923,7 @@ function sendTransactionAlertWA(cust, tx) {
           `हमारे साथ व्यवहार करने के लिए आपका हृदय से आभार।\n` +
           `आपके खाते में ( *₹${tx.amount}* ) इतना लेने का (बिल/सामग्री) दर्ज कर दिया गया है।\n` +
           (tx.note ? `विवरण (Note): ${tx.note}\n` : '') +
+          (tagLabel ? `Tag: ${tagLabel}\n` : '') +
           `\n${balStatus}\n\n` +
           `सप्रेम,\n` +
           `${firmName}\n` +
@@ -2933,6 +2936,7 @@ function sendTransactionAlertWA(cust, tx) {
           `आपकी ओर से ( *₹${tx.amount}* ) का भुगतान सफलतापूर्वक जमा कर दिया गया है।\n` +
           `समय पर भुगतान और विश्वास बनाए रखने के लिए धन्यवाद।\n` +
           (tx.note ? `विवरण (Note): ${tx.note}\n` : '') +
+          (tagLabel ? `Tag: ${tagLabel}\n` : '') +
           `\n${balStatus}\n\n` +
           `सप्रेम,\n` +
           `${firmName}\n` +
@@ -2950,12 +2954,14 @@ function sendTransactionAlertSMS(cust, tx) {
   const netDue = parseFloat(cust.balance);
   const balStatus = netDue >= 0 ? `Due: Rs.${netDue.toFixed(1)}` : `Adv: Rs.${Math.abs(netDue).toFixed(1)}`;
   const dtStr = getFormattedDateTime();
+  const tagObj = tx.tagId && cust.tags ? cust.tags.find(t => t.id === tx.tagId) : null;
+  const tagLabel = tagObj ? tagObj.name : (tx.tagName || '');
 
   let msg = "";
   if (tx.type === 'GIVEN') {
-    msg = `Dt: ${dtStr}\nNamaste ${cust.name}, hamare sath vyavhar hetu aabhar. Khate me (Rs.${tx.amount}) lene ka darj kiya gaya. ${tx.note ? 'Note: '+tx.note+'. ' : ''}Total ${balStatus}. - ${firmName}`;
+    msg = `Dt: ${dtStr}\nNamaste ${cust.name}, hamare sath vyavhar hetu aabhar. Khate me (Rs.${tx.amount}) lene ka darj kiya gaya. ${tx.note ? 'Note: '+tx.note+'. ' : ''}${tagLabel ? 'Tag: '+tagLabel+'. ' : ''}Total ${balStatus}. - ${firmName}`;
   } else {
-    msg = `Dt: ${dtStr}\nNamaste ${cust.name}, aapki or se (Rs.${tx.amount}) safaltapoorvak jama kar diya gaya hai. Aabhar! Total ${balStatus}. - ${firmName}`;
+    msg = `Dt: ${dtStr}\nNamaste ${cust.name}, aapki or se (Rs.${tx.amount}) safaltapoorvak jama kar diya gaya hai. Aabhar! ${tx.note ? 'Note: '+tx.note+'. ' : ''}${tagLabel ? 'Tag: '+tagLabel+'. ' : ''}Total ${balStatus}. - ${firmName}`;
   }
 
   const clean = cust.phone.replace(/[^0-9]/g, '');
