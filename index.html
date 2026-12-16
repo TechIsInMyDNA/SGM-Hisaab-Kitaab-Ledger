@@ -609,6 +609,18 @@
         <button class="d-btn" style="background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe;" onclick="pressCalcKey('%')" title="Percentage">%</button>
       </div>
 
+      <!-- MEMORY (M+, M-, MRC) & GRAND TOTAL (GT) STRIP -->
+      <div class="discount-btn-strip" style="margin-bottom:6px;">
+        <button class="d-btn" style="background:#fef3c7; color:#92400e; border-color:#fde68a;" onclick="calcMemAction('M+')" title="Add to Memory">M+</button>
+        <button class="d-btn" style="background:#fef3c7; color:#92400e; border-color:#fde68a;" onclick="calcMemAction('M-')" title="Subtract from Memory">M-</button>
+        <button class="d-btn" id="btnCalcMRC" style="background:#f3e8ff; color:#6d28d9; border-color:#ddd6fe;" onclick="calcMemAction('MRC')" title="Recall Memory (Double-tap to Clear)">MRC</button>
+        <button class="d-btn" id="btnCalcGT" style="background:#ecfdf5; color:#065f46; border-color:#a7f3d0;" onclick="calcMemAction('GT')" title="Recall Grand Total (Double-tap to Clear)">GT</button>
+      </div>
+      <div id="calcMemStatusRow" style="display:none; justify-content:space-between; align-items:center; font-size:11px; font-weight:800; margin-bottom:6px; padding:3px 8px; background:#f8fafc; border-radius:6px; border:1px dashed #cbd5e1;">
+        <span id="calcMemBadge" style="color:#6d28d9;"></span>
+        <span id="calcGTBadge" style="color:#059669;"></span>
+      </div>
+
       <div class="calc-display-wrap">
         <input type="text" class="calc-main-input" id="calcMainDisplay" value="0" readonly>
       </div>
@@ -970,6 +982,9 @@ let currentFilter = 'all';
 let selectedCustomerId = null;
 let currentTxType = 'GIVEN';
 let calcBuffer = '0';
+let calcMemoryVal = 0;
+let calcGrandTotalVal = 0;
+let lastCalcMemTap = { key: '', time: 0 };
 let editingCustomerId = null;
 let editingTxId = null;
 let editingFirmId = null;
@@ -2634,7 +2649,66 @@ function applyQuickDiscount(idx) {
     let net = Math.round((base - disc) * 100) / 100;
     calcBuffer = String(net);
     document.getElementById('calcMainDisplay').value = calcBuffer;
+    calcGrandTotalVal = Math.round((calcGrandTotalVal + net) * 100) / 100;
+    updateCalcMemUI();
   } catch(e) { alert("Pehle valid MRP amount enter karein!"); }
+}
+
+function updateCalcMemUI() {
+  const row = document.getElementById('calcMemStatusRow');
+  const mBadge = document.getElementById('calcMemBadge');
+  const gtBadge = document.getElementById('calcGTBadge');
+  const btnMrc = document.getElementById('btnCalcMRC');
+  const btnGt = document.getElementById('btnCalcGT');
+
+  if (btnMrc) btnMrc.innerText = calcMemoryVal !== 0 ? `MRC (₹${calcMemoryVal})` : 'MRC';
+  if (btnGt) btnGt.innerText = calcGrandTotalVal !== 0 ? `GT (₹${calcGrandTotalVal})` : 'GT';
+
+  if (row && mBadge && gtBadge) {
+    if (calcMemoryVal !== 0 || calcGrandTotalVal !== 0) {
+      row.style.display = 'flex';
+      mBadge.innerText = calcMemoryVal !== 0 ? `M: ₹${calcMemoryVal}` : '';
+      gtBadge.innerText = calcGrandTotalVal !== 0 ? `GT: ₹${calcGrandTotalVal}` : '';
+    } else {
+      row.style.display = 'none';
+    }
+  }
+}
+
+function calcMemAction(act) {
+  const now = Date.now();
+  const isDoubleTap = (lastCalcMemTap.key === act && (now - lastCalcMemTap.time) < 900);
+  lastCalcMemTap = { key: act, time: now };
+
+  let curVal = 0;
+  try {
+    curVal = parseFloat(eval(calcBuffer.replace(/×/g, '*').replace(/÷/g, '/'))) || 0;
+  } catch(e) { curVal = 0; }
+
+  if (act === 'M+') {
+    calcMemoryVal = Math.round((calcMemoryVal + curVal) * 100) / 100;
+    calcBuffer = '0';
+    document.getElementById('calcMainDisplay').value = '0';
+  } else if (act === 'M-') {
+    calcMemoryVal = Math.round((calcMemoryVal - curVal) * 100) / 100;
+    calcBuffer = '0';
+    document.getElementById('calcMainDisplay').value = '0';
+  } else if (act === 'MRC') {
+    if (isDoubleTap) {
+      calcMemoryVal = 0;
+    } else {
+      calcBuffer = String(calcMemoryVal);
+      document.getElementById('calcMainDisplay').value = calcBuffer;
+    }
+  } else if (act === 'GT') {
+    if (isDoubleTap) {
+      calcGrandTotalVal = 0;
+    } else {
+      calcBuffer = String(calcGrandTotalVal);
+      document.getElementById('calcMainDisplay').value = calcBuffer;
+    }
+  }
+  updateCalcMemUI();
 }
 
 function closeCalcModal() {
@@ -2667,7 +2741,12 @@ function pressCalcKey(k) {
   }
   else if (k === '=') {
     try {
-      calcBuffer = String(eval(calcBuffer.replace(/×/g, '*').replace(/÷/g, '/')) || 0);
+      const resVal = Math.round((eval(calcBuffer.replace(/×/g, '*').replace(/÷/g, '/')) || 0) * 100) / 100;
+      calcBuffer = String(resVal);
+      if (resVal !== 0) {
+        calcGrandTotalVal = Math.round((calcGrandTotalVal + resVal) * 100) / 100;
+        updateCalcMemUI();
+      }
     } catch(e) { calcBuffer = '0'; }
   } else {
     if (calcBuffer === '0' && k !== '.') calcBuffer = k;
@@ -2681,6 +2760,9 @@ function openTransactionModal(type) {
   currentTxType = type;
   editingTxId = null;
   calcBuffer = '0';
+  calcMemoryVal = 0;
+  calcGrandTotalVal = 0;
+  updateCalcMemUI();
   document.getElementById('calcMainDisplay').value = '0';
   document.getElementById('calcEntryNote').value = '';
   document.getElementById('calcSettingsPanel').style.display = 'none';
@@ -2744,6 +2826,9 @@ function editTransaction(txId) {
   editingTxId = txId;
   currentTxType = tx.type;
   calcBuffer = String(tx.amount);
+  calcMemoryVal = 0;
+  calcGrandTotalVal = 0;
+  updateCalcMemUI();
   document.getElementById('calcMainDisplay').value = calcBuffer;
   document.getElementById('calcEntryNote').value = tx.note || '';
   document.getElementById('calcSettingsPanel').style.display = 'none';
