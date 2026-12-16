@@ -294,8 +294,14 @@
   /* PRINT STYLES */
   @media print {
     @page {
-      margin: 8mm 10mm;
+      margin: 8mm 10mm 14mm 10mm;
       size: auto;
+      @bottom-center {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+      }
     }
     
     html, body {
@@ -3562,7 +3568,7 @@ async function shareOrDownloadPDF() {
   document.body.appendChild(printWrapper);
 
   const opt = {
-    margin:       [8, 6, 8, 6],
+    margin:       [8, 6, 12, 6],
     filename:     pdfFileName,
     image:        { type: 'jpeg', quality: 0.98 },
     html2canvas:  { scale: 2, useCORS: true, scrollY: 0, windowWidth: 720 },
@@ -3571,7 +3577,17 @@ async function shareOrDownloadPDF() {
   };
 
   try {
-    const pdfBlob = await html2pdf().set(opt).from(printWrapper).outputPdf('blob');
+    const pdfDoc = await html2pdf().set(opt).from(printWrapper).toPdf().get('pdf');
+    const totalPages = pdfDoc.internal.getNumberOfPages();
+    const pageW = pdfDoc.internal.pageSize.getWidth();
+    const pageH = pdfDoc.internal.pageSize.getHeight();
+    for (let i = 1; i <= totalPages; i++) {
+      pdfDoc.setPage(i);
+      pdfDoc.setFontSize(9);
+      pdfDoc.setTextColor(100, 116, 139);
+      pdfDoc.text(`Page ${i} of ${totalPages}`, pageW / 2, pageH - 5, { align: 'center' });
+    }
+    const pdfBlob = pdfDoc.output('blob');
     document.body.removeChild(printWrapper);
 
     const file = new File([pdfBlob], pdfFileName, { type: 'application/pdf' });
