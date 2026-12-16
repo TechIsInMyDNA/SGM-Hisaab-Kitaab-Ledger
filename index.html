@@ -3465,6 +3465,15 @@ function printCustomerLedgerPDF() {
           <div style="font-size:12px; color:#64748b;">${cust.phone ? 'Mob: ' + cust.phone : 'No Phone Attached'}</div>
         </div>
         <div style="text-align:right;">
+          <div style="font-size:11px; font-weight:800; color:#64748b;">NET BALANCE:</div>
+          <div style="font-size:18px; font-weight:900; color:${balColor};">${balLabel}</div>
+          <div style="font-size:11px; font-weight:700; color:#1e293b; margin-top:3px;">
+            Pay UPI: <span style="color:#2563eb; background:#eff6ff; padding:1px 6px; border-radius:4px; border:1px solid #bfdbfe;">sgm144@ptyes</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <table class="ledger-data-table" style="width:100%; border-collapse:collapse; text-align:left;">
       <thead>
         <tr style="border-bottom:2px solid #cbd5e1; font-size:11px; font-weight:800; color:#475569; text-transform:uppercase;">
