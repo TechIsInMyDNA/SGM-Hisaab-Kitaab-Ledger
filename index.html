@@ -294,8 +294,19 @@
   /* PRINT STYLES */
   @media print {
     @page {
-      margin: 8mm 10mm;
+      margin: 8mm 10mm 14mm 10mm;
       size: auto;
+      @top-left { content: none; }
+      @top-center { content: none; }
+      @top-right { content: none; }
+      @bottom-left { content: none; }
+      @bottom-right { content: none; }
+      @bottom-center {
+        content: "Page " counter(page) " of " counter(pages);
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+      }
     }
     
     html, body {
